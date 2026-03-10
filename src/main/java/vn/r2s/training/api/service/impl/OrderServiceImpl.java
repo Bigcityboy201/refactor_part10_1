@@ -1,5 +1,6 @@
-package vn.r2s.training.api.service;
+package vn.r2s.training.api.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,11 +20,16 @@ import vn.r2s.training.api.exception.NotFoundException;
 import vn.r2s.training.api.repository.CustomerRepository;
 import vn.r2s.training.api.repository.OrderRepository;
 import vn.r2s.training.api.repository.ProductRepository;
+import vn.r2s.training.api.service.Notifier;
+import vn.r2s.training.api.service.OrderCommandService;
+import vn.r2s.training.api.service.OrderExporter;
+import vn.r2s.training.api.service.OrderQueryService;
 import vn.r2s.training.api.util.MoneyUtil;
 import vn.r2s.training.api.util.StringUtil;
 
 @Service
-public class OrderServiceImpl implements OrderService {
+@RequiredArgsConstructor
+public class OrderServiceImpl implements OrderCommandService, OrderQueryService, Notifier, OrderExporter {
 
   private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
 
@@ -31,13 +37,6 @@ public class OrderServiceImpl implements OrderService {
   private final ProductRepository productRepo;
   private final OrderRepository orderRepo;
 
-  public OrderServiceImpl(CustomerRepository customerRepo,
-      ProductRepository productRepo,
-      OrderRepository orderRepo) {
-    this.customerRepo = customerRepo;
-    this.productRepo = productRepo;
-    this.orderRepo = orderRepo;
-  }
 
   @Override
   public OrderResponse createOrder(CreateOrderRequest request) {
