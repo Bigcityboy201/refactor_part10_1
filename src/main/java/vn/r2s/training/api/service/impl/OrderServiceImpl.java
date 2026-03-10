@@ -4,11 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-
+import vn.r2s.training.api.application.loaded.OrderLoader;
 import vn.r2s.training.api.domain.DiscountCalculator;
 import vn.r2s.training.api.domain.DomainEventPublisher;
 import vn.r2s.training.api.domain.event.OrderCreatedEvent;
@@ -21,68 +17,44 @@ import vn.r2s.training.api.entity.OrderItemEntity;
 import vn.r2s.training.api.entity.ProductEntity;
 import vn.r2s.training.api.exception.BadRequestException;
 import vn.r2s.training.api.exception.NotFoundException;
-import vn.r2s.training.api.repository.CustomerRepository;
+import vn.r2s.training.api.mapper.OrderMapper;
 import vn.r2s.training.api.repository.OrderRepository;
-import vn.r2s.training.api.repository.ProductRepository;
 import vn.r2s.training.api.service.Notifier;
 import vn.r2s.training.api.service.OrderCommandService;
 import vn.r2s.training.api.service.OrderExporter;
 import vn.r2s.training.api.service.OrderQueryService;
 import vn.r2s.training.api.util.MoneyUtil;
-import vn.r2s.training.api.util.StringUtil;
+import vn.r2s.training.api.validator.Validator;
 
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderCommandService, OrderQueryService, Notifier, OrderExporter {
 
   private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
-
-  private final CustomerRepository customerRepo;
-  private final ProductRepository productRepo;
   private final OrderRepository orderRepo;
   private final DiscountCalculator discountCalculator;
   private final DomainEventPublisher eventPublisher;
+  private final Validator<CreateOrderRequest> validator;
+  private final OrderMapper orderMapper;
+  private final OrderLoader orderLoader;
 
 
   @Override
   public OrderResponse createOrder(CreateOrderRequest request) {
     // Intentionally messy validations (DRY + Clean Code issues)
-    if (request == null) throw new BadRequestException("request is null");
-    if (StringUtil.isBlank(request.customerEmail)) throw new BadRequestException("email is blank");
-    if (request.items == null || request.items.isEmpty()) throw new BadRequestException("items empty");
+      validator.validate(request);
 
-    CustomerEntity customer = customerRepo.findByEmail(request.customerEmail)
-        .orElseThrow(() -> new NotFoundException("Customer not found: " + request.customerEmail));
+    CustomerEntity customer =orderLoader.loadCustomer(request.getCustomerEmail());
 
     // Build order
-    OrderEntity order = new OrderEntity();
-    order.setCustomer(customer);
-    order.setStatus("NEW"); // magic string
-    order.setCreatedAt(LocalDateTime.now());
+      OrderEntity order = OrderEntity.create(customer);
 
     // Items building + calculation (SRP violation)
-    List<OrderItemEntity> orderItems = new ArrayList<>();
-    int total = 0;
-
     for (OrderItemRequest itemReq : request.items) {
-      if (itemReq == null) throw new BadRequestException("item is null");
-      if (StringUtil.isBlank(itemReq.sku)) throw new BadRequestException("sku blank");
-      if (itemReq.quantity <= 0) throw new BadRequestException("quantity must be > 0");
+      ProductEntity product = orderLoader.loadProduct(itemReq.getSku());
 
-      ProductEntity product = productRepo.findBySku(itemReq.sku)
-          .orElseThrow(() -> new NotFoundException("Product not found: " + itemReq.sku));
-
-      OrderItemEntity item = new OrderItemEntity();
-      item.setOrder(order);
-      item.setProduct(product);
-      item.setQuantity(itemReq.quantity);
-      item.setUnitPriceCents(product.getPriceCents());
-
-      int lineTotal = product.getPriceCents() * itemReq.quantity;
-      item.setLineTotalCents(lineTotal);
-
-      total += lineTotal;
-      orderItems.add(item);
+        OrderItemEntity item = OrderItemEntity.create(order, product, itemReq.getQuantity());
+        order.addItem(item);
     }
 
       int discount = discountCalculator.calculate(
@@ -90,18 +62,16 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
               request.getDiscountCode(),
               request.getCustomerType()
       );
-
-    // ensure not negative
-    if (discount < 0) discount = 0;
-
-    // clamp discount
-    if (discount > total) discount = total;
-
-    order.setDiscountCents(discount);
-    order.setTotalCents(total - discount);
-    order.setItems(orderItems);
+      order.applyDiscount(discount);
 
     OrderEntity saved = orderRepo.save(order);
+      log.info("Order created: id={}, customer={}, totalCents={}, totalFormatted={}, discountCents={}, discountFormatted={}",
+              saved.getId(),
+              customer.getEmail(),
+              saved.getTotalCents(),
+              MoneyUtil.formatCents(saved.getTotalCents()),
+              saved.getDiscountCents(),
+              MoneyUtil.formatCents(saved.getDiscountCents()));
 
       eventPublisher.publish(
               new OrderCreatedEvent(
@@ -111,7 +81,7 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
               )
       );
 
-    return mapToResponse(saved);
+    return orderMapper.toDTO(saved);
   }
 
   @Override
@@ -121,49 +91,28 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
     OrderEntity order = orderRepo.findById(id)
         .orElseThrow(() -> new NotFoundException("Order not found: " + id));
 
-    return mapToResponse(order);
+    return orderMapper.toDTO(order);
   }
 
   // Intentionally not a real mail sender
   @Override
   public void sendEmail(String to, String content) {
-    System.out.println("SENDING EMAIL TO " + to + " with content = " + content);
+      log.info("Sending email to {} with content: {}", to, content);
   }
 
   @Override
   public String exportOrderAsCsv(Long id) {
-    OrderResponse order = getOrder(id);
+      OrderResponse order = this.getOrder(id);
 
-    StringBuilder sb = new StringBuilder();
-    sb.append("orderId,customerEmail,status,totalCents,discountCents\n");
-    sb.append(order.id).append(",")
-        .append(order.customerEmail).append(",")
-        .append(order.status).append(",")
-        .append(order.totalCents).append(",")
-        .append(order.discountCents).append("\n");
-    return sb.toString();
-  }
-
-  private OrderResponse mapToResponse(OrderEntity order) {
-    OrderResponse res = new OrderResponse();
-    res.id = order.getId();
-    res.customerEmail = order.getCustomer().getEmail();
-    res.status = order.getStatus();
-    res.totalCents = order.getTotalCents();
-    res.discountCents = order.getDiscountCents();
-
-    res.items = new ArrayList<>();
-    for (OrderItemEntity it : order.getItems()) {
-      OrderResponse.Item i = new OrderResponse.Item();
-      i.sku = it.getProduct().getSku();
-      i.quantity = it.getQuantity();
-      i.unitPriceCents = it.getUnitPriceCents();
-      i.lineTotalCents = it.getLineTotalCents();
-      res.items.add(i);
-    }
-
-    MoneyUtil.formatCents(res.totalCents);
-
-    return res;
+      StringBuilder sb = new StringBuilder();
+      sb.append("orderId,customerEmail,status,totalCents,totalFormatted,discountCents,discountFormatted\n");
+      sb.append(order.getId()).append(",")
+              .append(order.getCustomerEmail()).append(",")
+              .append(order.getStatus()).append(",")
+              .append(order.getTotalCents()).append(",")
+              .append(MoneyUtil.formatCents(order.getTotalCents())).append(",")
+              .append(order.getDiscountCents()).append(",")
+              .append(MoneyUtil.formatCents(order.getDiscountCents())).append("\n");
+      return sb.toString();
   }
 }

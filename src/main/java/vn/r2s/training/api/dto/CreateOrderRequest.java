@@ -9,21 +9,21 @@ import lombok.Setter;
 
 import java.util.List;
 
-@Getter
 @Setter
+@Getter
 public class CreateOrderRequest {
 
-  @Email
-  @NotBlank
-  public String customerEmail;
+    @Email
+    @NotBlank
+    public String customerEmail;
 
-  // intentionally bad design: "vip", "new", "default" string magic
-  public String customerType;
+    // intentionally bad design: "vip", "new", "default" string magic
+    public String customerType;
 
-  @NotEmpty
-  @Valid
-  public List<OrderItemRequest> items;
+    @NotEmpty
+    @Valid
+    public List<OrderItemRequest> items;
 
-  // intentionally: discountCode is string-based, lots of if-else in service
-  public String discountCode;
+    // intentionally: discountCode is string-based, lots of if-else in service
+    public String discountCode;
 }

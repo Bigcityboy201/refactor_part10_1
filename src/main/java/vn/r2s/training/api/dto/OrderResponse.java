@@ -1,20 +1,28 @@
 package vn.r2s.training.api.dto;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.List;
 
+@Getter
+@Setter
 public class OrderResponse {
-  public Long id;
-  public String customerEmail;
-  public String status;
-  public int totalCents;
-  public int discountCents;
 
-  public List<Item> items;
+    private Long id;
+    private String customerEmail;
+    private String status;
+    private int totalCents;
+    private int discountCents;
 
-  public static class Item {
-    public String sku;
-    public int quantity;
-    public int unitPriceCents;
-    public int lineTotalCents;
-  }
+    private List<Item> items;
+
+    @Getter
+    @Setter
+    public static class Item {
+        private String sku;
+        private int quantity;
+        private int unitPriceCents;
+        private int lineTotalCents;
+    }
 }

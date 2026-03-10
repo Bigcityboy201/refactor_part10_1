@@ -8,47 +8,44 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "order_items")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class OrderItemEntity {
 
-  @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-  @ManyToOne(optional = false)
-  @JoinColumn(name = "order_id")
-  private OrderEntity order;
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "order_id")
+    private OrderEntity order;
 
-  @ManyToOne(optional = false)
-  @JoinColumn(name = "product_id")
-  private ProductEntity product;
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "product_id")
+    private ProductEntity product;
 
-  @Column(nullable = false)
-  private int quantity;
+    @Column(nullable = false)
+    private int quantity;
 
-  @Column(name = "unit_price_cents", nullable = false)
-  private int unitPriceCents;
+    @Column(name = "unit_price_cents", nullable = false)
+    private int unitPriceCents;
 
-  @Column(name = "line_total_cents", nullable = false)
-  private int lineTotalCents;
+    @Column(name = "line_total_cents", nullable = false)
+    private int lineTotalCents;
 
-  public Long getId() { return id; }
-  public void setId(Long id) { this.id = id; }
-
-  public OrderEntity getOrder() { return order; }
-  public void setOrder(OrderEntity order) { this.order = order; }
-
-  public ProductEntity getProduct() { return product; }
-  public void setProduct(ProductEntity product) { this.product = product; }
-
-  public int getQuantity() { return quantity; }
-  public void setQuantity(int quantity) { this.quantity = quantity; }
-
-  public int getUnitPriceCents() { return unitPriceCents; }
-  public void setUnitPriceCents(int unitPriceCents) { this.unitPriceCents = unitPriceCents; }
-
-  public int getLineTotalCents() { return lineTotalCents; }
-  public void setLineTotalCents(int lineTotalCents) { this.lineTotalCents = lineTotalCents; }
+    public static OrderItemEntity create(OrderEntity order, ProductEntity product, int quantity) {
+        OrderItemEntity item = new OrderItemEntity();
+        item.order = order; // gán 2 chiều ngay
+        item.product = product;
+        item.quantity = quantity;
+        item.unitPriceCents = product.getPriceCents();
+        item.lineTotalCents = quantity * product.getPriceCents();
+        return item;
+    }
 }
