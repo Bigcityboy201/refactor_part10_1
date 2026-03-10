@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import vn.r2s.training.api.domain.DiscountCalculator;
+import vn.r2s.training.api.domain.DomainEventPublisher;
+import vn.r2s.training.api.domain.event.OrderCreatedEvent;
 import vn.r2s.training.api.dto.CreateOrderRequest;
 import vn.r2s.training.api.dto.OrderItemRequest;
 import vn.r2s.training.api.dto.OrderResponse;
@@ -39,6 +41,7 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
   private final ProductRepository productRepo;
   private final OrderRepository orderRepo;
   private final DiscountCalculator discountCalculator;
+  private final DomainEventPublisher eventPublisher;
 
 
   @Override
@@ -100,9 +103,13 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
 
     OrderEntity saved = orderRepo.save(order);
 
-    if ("vip".equalsIgnoreCase(request.customerType)) {
-      sendEmail(customer.getEmail(), "Thanks VIP! Your order id = " + saved.getId());
-    }
+      eventPublisher.publish(
+              new OrderCreatedEvent(
+                      saved.getId(),
+                      request.getCustomerType(),
+                      customer.getEmail()
+              )
+      );
 
     return mapToResponse(saved);
   }
