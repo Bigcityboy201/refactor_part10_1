@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+
+import vn.r2s.training.api.domain.DiscountCalculator;
 import vn.r2s.training.api.dto.CreateOrderRequest;
 import vn.r2s.training.api.dto.OrderItemRequest;
 import vn.r2s.training.api.dto.OrderResponse;
@@ -36,6 +38,7 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
   private final CustomerRepository customerRepo;
   private final ProductRepository productRepo;
   private final OrderRepository orderRepo;
+  private final DiscountCalculator discountCalculator;
 
 
   @Override
@@ -79,30 +82,11 @@ public class OrderServiceImpl implements OrderCommandService, OrderQueryService,
       orderItems.add(item);
     }
 
-    int discount = 0;
-    String code = request.discountCode;
-
-    if (!StringUtil.isBlank(code)) {
-      if ("PROMO10".equalsIgnoreCase(code)) {
-        discount = (int) (total * 0.10);
-      } else if ("PROMO20".equalsIgnoreCase(code) && total >= 10_000_000) {
-        discount = (int) (total * 0.20);
-      } else if ("FREESHIP".equalsIgnoreCase(code)) {
-        discount = 25_000; // nonsense in cents, intentional smell
-      } else {
-        // bad: silently ignore unknown code
-        log.warn("Unknown discount code: {}", code);
-      }
-    }
-
-    // customerType influences discount - again long if-else
-    if (!StringUtil.isBlank(request.customerType)) {
-      if ("vip".equalsIgnoreCase(request.customerType)) {
-        discount += 50_000;
-      } else if ("new".equalsIgnoreCase(request.customerType)) {
-        discount += 10_000;
-      }
-    }
+      int discount = discountCalculator.calculate(
+              order.getTotalCents(),
+              request.getDiscountCode(),
+              request.getCustomerType()
+      );
 
     // ensure not negative
     if (discount < 0) discount = 0;
